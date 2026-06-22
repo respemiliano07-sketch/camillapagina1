@@ -1,0 +1,131 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Control de Camilla Automatizada</title>
+    <style>
+        * { box-sizing: border-box; }
+        body { 
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; 
+            text-align: center; 
+            background-color: #ffffff; 
+            margin: 0; 
+            padding: 20px; 
+        }
+        h2 { color: #ff0000; } 
+        #status { 
+            margin: 15px 0; 
+            font-weight: bold; 
+            color: #666; 
+            background: #fff;
+            padding: 10px;
+            border-radius: 8px;
+            box-shadow: 0 2px 4px rgba(0,0,0,0.1);
+        }
+        .grid-container {
+            display: grid;
+            gap: 15px;
+            max-width: 400px;
+            margin: 1 auto;
+        }
+        .btn { 
+            padding: 18px; 
+            font-size: 16px; 
+            font-weight: bold;
+            color: white; 
+            background-color: #083d74; 
+            border: none; 
+            border-radius: 12px; 
+            cursor: pointer; 
+            box-shadow: 0 40px 60px rgba(0,0,0,0.15); 
+            transition: background-color 0.2s, transform 0.1s;
+        }
+        .btn:active { 
+            transform: scale(0.96); 
+        }
+        .btn-connect { background-color: #28a745; font-size: 18px;}
+        .btn-connect:active { background-color: #218838; }
+        .btn-danger { background-color: #dc3545; }
+        .btn-danger:active { background-color: #c82333; }
+        .btn-secondary { background-color: #6c757d; }
+        .btn-secondary:active { background-color: #5a6268; }
+    </style>
+</head>
+<body>
+
+    <h2>Panel de Control ESP32</h2>
+    <div id="status">Estado: Desconectado</div>
+
+    <div class="grid-container">
+        <button class="btn btn-connect" onclick="connectBluetooth()">Conectar Bluetooth</button>
+
+        <button class="btn" onclick="sendCommand('0')">0 - Ciclo: Recoger paciente</button>
+        <button class="btn" onclick="sendCommand('1')">1 - Ciclo: Soltar paciente</button>
+        <button class="btn btn-secondary" onclick="sendCommand('3')">3 - Extraer la camilla</button>
+        <button class="btn btn-secondary" onclick="sendCommand('4')">4 - Retraer la camilla</button>
+        <button class="btn btn-secondary" onclick="sendCommand('5')">5 - Soltar (Motor DC)</button>
+        <button class="btn btn-secondary" onclick="sendCommand('6')">6 - Recoger (Motor DC)</button>
+    </div>
+
+    <script>
+        let bluetoothDevice;
+        let characteristicCache;
+
+        // Estos UUIDs corresponden al servicio estándar UART de Nordic para BLE
+        const UART_SERVICE_UUID = '6e400001-b5a3-f393-e0a9-e50e24dcca9e';
+        const UART_RX_CHARACTERISTIC_UUID = '6e400002-b5a3-f393-e0a9-e50e24dcca9e';
+
+        async function connectBluetooth() {
+            try {
+                document.getElementById('status').innerText = 'Estado: Buscando dispositivo...';
+                
+                bluetoothDevice = await navigator.bluetooth.requestDevice({
+                    filters: [{ services: [UART_SERVICE_UUID] }],
+                    // Si prefieres buscar por nombre exacto, puedes cambiar el filtro a:
+                    // filters: [{ name: 'ESP32_Camilla_BLE' }], optionalServices: [UART_SERVICE_UUID]
+                });
+
+                document.getElementById('status').innerText = 'Estado: Conectando al servidor...';
+                const server = await bluetoothDevice.gatt.connect();
+
+                document.getElementById('status').innerText = 'Estado: Obteniendo servicio...';
+                const service = await server.getPrimaryService(UART_SERVICE_UUID);
+
+                document.getElementById('status').innerText = 'Estado: Vinculando comandos...';
+                characteristicCache = await service.getCharacteristic(UART_RX_CHARACTERISTIC_UUID);
+
+                document.getElementById('status').innerText = 'Estado: CONECTADO';
+                document.getElementById('status').style.color = '#28a745';
+
+                bluetoothDevice.addEventListener('gattserverdisconnected', () => {
+                    document.getElementById('status').innerText = 'Estado: Desconectado';
+                    document.getElementById('status').style.color = '#dc3545';
+                    characteristicCache = null;
+                });
+
+            } catch (error) {
+                console.error('Error:', error);
+                document.getElementById('status').innerText = 'Estado: Error o cancelado';
+                document.getElementById('status').style.color = '#dc3545';
+            }
+        }
+
+        async function sendCommand(cmd) {
+            if (!characteristicCache) {
+                alert("¡Primero debes conectar el Bluetooth!");
+                return;
+            }
+            try {
+                // Convertimos el string a un array de bytes para enviarlo por BLE
+                let encoder = new TextEncoder();
+                await characteristicCache.writeValue(encoder.encode(cmd));
+                console.log('Comando enviado:', cmd);
+            } catch (error) {
+                console.error('Error enviando comando:', error);
+                alert("Error de comunicación. Intenta reconectar.");
+            }
+        }
+    </script>
+</body>
+</html>
